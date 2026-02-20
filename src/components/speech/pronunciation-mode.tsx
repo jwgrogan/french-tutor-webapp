@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useSpeechRecognition, useSpeechSynthesis, scorePronunciation } from "@/hooks/use-speech";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 interface PronunciationModeProps {
   targetText: string;
@@ -19,13 +19,22 @@ export function PronunciationMode({ targetText, onComplete }: PronunciationModeP
     feedback: string;
     transcript: string;
   } | null>(null);
+  const scoredTranscriptRef = useRef<string>("");
 
-  const handleListen = () => {
-    recognition.startListening();
-  };
+  // Reset when target text changes
+  useEffect(() => {
+    setResult(null);
+    scoredTranscriptRef.current = "";
+  }, [targetText]);
 
-  const handleResult = () => {
-    if (recognition.transcript) {
+  // Score when transcript arrives (in useEffect, not render body)
+  useEffect(() => {
+    if (
+      recognition.transcript &&
+      !recognition.isListening &&
+      recognition.transcript !== scoredTranscriptRef.current
+    ) {
+      scoredTranscriptRef.current = recognition.transcript;
       const scored = scorePronunciation(
         targetText,
         recognition.transcript,
@@ -34,12 +43,7 @@ export function PronunciationMode({ targetText, onComplete }: PronunciationModeP
       setResult(scored);
       onComplete?.(scored.score);
     }
-  };
-
-  // Score when transcript is available
-  if (recognition.transcript && !result) {
-    handleResult();
-  }
+  }, [recognition.transcript, recognition.isListening, recognition.confidence, targetText, onComplete]);
 
   return (
     <Card className="max-w-lg mx-auto">
@@ -47,18 +51,30 @@ export function PronunciationMode({ targetText, onComplete }: PronunciationModeP
         <CardTitle className="text-base">Pronunciation Practice</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="p-4 bg-muted rounded-lg text-center">
+        <div className="p-6 bg-muted rounded-lg text-center">
           <p className="text-xl font-medium">{targetText}</p>
         </div>
 
         <div className="flex gap-2 justify-center">
-          <Button variant="outline" onClick={() => synthesis.speak(targetText)}>
+          <Button
+            variant="outline"
+            onClick={() => synthesis.speak(targetText)}
+            disabled={synthesis.isSpeaking}
+          >
             {synthesis.isSpeaking ? "Playing..." : "Listen"}
           </Button>
 
           {recognition.isSupported ? (
             <Button
-              onClick={recognition.isListening ? recognition.stopListening : handleListen}
+              onClick={
+                recognition.isListening
+                  ? recognition.stopListening
+                  : () => {
+                      setResult(null);
+                      scoredTranscriptRef.current = "";
+                      recognition.startListening();
+                    }
+              }
               variant={recognition.isListening ? "destructive" : "default"}
             >
               {recognition.isListening ? "Stop" : "Speak"}
@@ -71,10 +87,10 @@ export function PronunciationMode({ targetText, onComplete }: PronunciationModeP
         </div>
 
         {result && (
-          <div className="space-y-2">
+          <div className="space-y-3 p-4 border rounded-lg bg-background">
             <div className="flex justify-between text-sm">
-              <span>Score</span>
-              <span>{Math.round(result.score * 100)}%</span>
+              <span className="font-medium">Score</span>
+              <span className="font-bold">{Math.round(result.score * 100)}%</span>
             </div>
             <Progress value={result.score * 100} />
             <p className="text-sm text-muted-foreground">{result.feedback}</p>
@@ -87,6 +103,7 @@ export function PronunciationMode({ targetText, onComplete }: PronunciationModeP
               variant="outline"
               onClick={() => {
                 setResult(null);
+                scoredTranscriptRef.current = "";
               }}
               className="w-full"
             >

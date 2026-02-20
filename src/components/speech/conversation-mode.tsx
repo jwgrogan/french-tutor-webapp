@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,9 +22,30 @@ export function ConversationMode({ moduleId, topic }: ConversationModeProps) {
   const [isLoading, setIsLoading] = useState(false);
   const recognition = useSpeechRecognition("fr-FR");
   const synthesis = useSpeechSynthesis("fr-FR");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastTranscriptRef = useRef<string>("");
 
-  const sendMessage = async (text: string) => {
-    if (!text.trim()) return;
+  // Auto-scroll to bottom when messages change
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, isLoading]);
+
+  // Handle speech recognition result in useEffect (not during render)
+  useEffect(() => {
+    if (
+      recognition.transcript &&
+      !recognition.isListening &&
+      recognition.transcript !== lastTranscriptRef.current
+    ) {
+      lastTranscriptRef.current = recognition.transcript;
+      handleSendMessage(recognition.transcript);
+    }
+  }, [recognition.transcript, recognition.isListening]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleSendMessage = async (text: string) => {
+    if (!text.trim() || isLoading) return;
 
     const userMessage: Message = { role: "user", content: text };
     setMessages((prev) => [...prev, userMessage]);
@@ -32,50 +53,70 @@ export function ConversationMode({ moduleId, topic }: ConversationModeProps) {
     setIsLoading(true);
 
     try {
-      // TODO: Implement conversation API endpoint
-      const mockResponse = `C'est une bonne r\u00e9ponse ! Continuons la conversation sur ${topic || "ce sujet"}.`;
-      const assistantMessage: Message = { role: "assistant", content: mockResponse };
+      const res = await fetch("/api/conversation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          history: messages,
+          topic,
+          moduleId,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Failed to get response");
+
+      const data = await res.json();
+      const assistantMessage: Message = { role: "assistant", content: data.reply };
       setMessages((prev) => [...prev, assistantMessage]);
-      synthesis.speak(mockResponse);
+      synthesis.speak(data.reply);
+    } catch {
+      const errorMessage: Message = {
+        role: "assistant",
+        content: "Désolé, une erreur s'est produite. Réessayons.",
+      };
+      setMessages((prev) => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Use speech recognition transcript
-  if (recognition.transcript && !recognition.isListening) {
-    sendMessage(recognition.transcript);
-  }
-
   return (
     <Card className="max-w-lg mx-auto">
       <CardHeader>
         <CardTitle className="text-base">
-          Conversation {topic ? `- ${topic}` : ""}
+          Conversation {topic ? `— ${topic}` : ""}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="h-64 overflow-y-auto space-y-2 p-2 border rounded-lg">
+        <div
+          ref={scrollRef}
+          className="h-72 overflow-y-auto space-y-2 p-3 border rounded-lg bg-muted/30"
+        >
           {messages.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-8">
-              Start a conversation in French!
+              Start a conversation in French! Say &quot;Bonjour&quot; to begin.
             </p>
           )}
           {messages.map((msg, i) => (
             <div
               key={i}
-              className={`p-2 rounded-lg text-sm ${
+              className={`p-3 rounded-lg text-sm max-w-[85%] ${
                 msg.role === "user"
-                  ? "bg-primary/10 ml-8"
-                  : "bg-muted mr-8"
+                  ? "bg-primary/10 ml-auto text-right"
+                  : "bg-background border mr-auto"
               }`}
             >
+              <p className="text-xs text-muted-foreground mb-1">
+                {msg.role === "user" ? "You" : "Tuteur"}
+              </p>
               {msg.content}
             </div>
           ))}
           {isLoading && (
-            <div className="bg-muted mr-8 p-2 rounded-lg text-sm animate-pulse">
-              Typing...
+            <div className="bg-background border mr-auto p-3 rounded-lg text-sm max-w-[85%]">
+              <p className="text-xs text-muted-foreground mb-1">Tuteur</p>
+              <span className="animate-pulse">En train d&apos;écrire...</span>
             </div>
           )}
         </div>
@@ -84,23 +125,34 @@ export function ConversationMode({ moduleId, topic }: ConversationModeProps) {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Type in French..."
-            onKeyDown={(e) => e.key === "Enter" && sendMessage(input)}
+            placeholder="Écrivez en français..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSendMessage(input);
+              }
+            }}
+            disabled={isLoading}
           />
           {recognition.isSupported && (
             <Button
-              variant="outline"
+              variant={recognition.isListening ? "destructive" : "outline"}
               onClick={
                 recognition.isListening
                   ? recognition.stopListening
                   : recognition.startListening
               }
               size="icon"
+              disabled={isLoading}
+              title={recognition.isListening ? "Stop recording" : "Speak"}
             >
-              {recognition.isListening ? "..." : "Mic"}
+              {recognition.isListening ? "..." : "🎤"}
             </Button>
           )}
-          <Button onClick={() => sendMessage(input)} disabled={!input.trim()}>
+          <Button
+            onClick={() => handleSendMessage(input)}
+            disabled={!input.trim() || isLoading}
+          >
             Send
           </Button>
         </div>

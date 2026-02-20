@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ClassroomCourse } from "@/types/classroom";
 
@@ -13,23 +14,40 @@ interface CourseBrowserProps {
 export function CourseBrowser({ onSelectCourse }: CourseBrowserProps) {
   const [courses, setCourses] = useState<ClassroomCourse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchCourses() {
-      try {
-        const res = await fetch("/api/classroom/courses");
-        if (!res.ok) throw new Error("Failed to load courses");
-        const data = await res.json();
+  const fetchCourses = useCallback(async (pageToken?: string) => {
+    const isLoadMore = !!pageToken;
+    if (isLoadMore) setLoadingMore(true);
+    else setLoading(true);
+
+    try {
+      const url = pageToken
+        ? `/api/classroom/courses?pageToken=${encodeURIComponent(pageToken)}`
+        : "/api/classroom/courses";
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Failed to load courses");
+      const data = await res.json();
+
+      if (isLoadMore) {
+        setCourses((prev) => [...prev, ...data.courses]);
+      } else {
         setCourses(data.courses);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error");
-      } finally {
-        setLoading(false);
       }
+      setNextPageToken(data.nextPageToken ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
     }
-    fetchCourses();
   }, []);
+
+  useEffect(() => {
+    fetchCourses();
+  }, [fetchCourses]);
 
   if (loading) {
     return (
@@ -42,7 +60,14 @@ export function CourseBrowser({ onSelectCourse }: CourseBrowserProps) {
   }
 
   if (error) {
-    return <p className="text-destructive">{error}</p>;
+    return (
+      <div className="text-center py-8 space-y-3">
+        <p className="text-destructive">{error}</p>
+        <Button variant="outline" onClick={() => fetchCourses()}>
+          Retry
+        </Button>
+      </div>
+    );
   }
 
   if (courses.length === 0) {
@@ -56,22 +81,46 @@ export function CourseBrowser({ onSelectCourse }: CourseBrowserProps) {
   return (
     <div className="space-y-3">
       {courses.map((course) => (
-        <Card key={course.id} className="cursor-pointer hover:shadow-md transition-shadow">
+        <Card key={course.id} className="hover:shadow-md transition-shadow">
           <CardHeader className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-base">{course.name}</CardTitle>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle className="text-base">{course.name}</CardTitle>
+                  <Badge
+                    variant={course.courseState === "ACTIVE" ? "default" : "secondary"}
+                    className="text-xs"
+                  >
+                    {course.courseState.toLowerCase()}
+                  </Badge>
+                </div>
                 {course.section && (
-                  <CardDescription>{course.section}</CardDescription>
+                  <CardDescription className="mt-1">{course.section}</CardDescription>
                 )}
               </div>
-              <Button size="sm" onClick={() => onSelectCourse(course.id)}>
+              <Button
+                size="sm"
+                onClick={() => onSelectCourse(course.id)}
+                className="shrink-0"
+              >
                 Browse
               </Button>
             </div>
           </CardHeader>
         </Card>
       ))}
+
+      {nextPageToken && (
+        <div className="flex justify-center pt-2">
+          <Button
+            variant="outline"
+            onClick={() => fetchCourses(nextPageToken)}
+            disabled={loadingMore}
+          >
+            {loadingMore ? "Loading..." : "Load More Courses"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

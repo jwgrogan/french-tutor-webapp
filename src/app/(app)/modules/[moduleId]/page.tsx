@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ExercisePicker } from "@/components/modules/exercise-picker";
 import { VocabList } from "@/components/vocab/vocab-list";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,7 +31,6 @@ export default function ModuleDetailPage() {
   const moduleId = params.moduleId as string;
   const [module, setModule] = useState<ModuleDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showExercises, setShowExercises] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -89,28 +86,10 @@ export default function ModuleDetailPage() {
         ))}
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">Practice</CardTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowExercises(!showExercises)}
-            >
-              {showExercises ? "Hide" : "Choose Exercise"}
-            </Button>
-          </div>
-          <CardDescription>
-            Select an exercise type to start practicing
-          </CardDescription>
-        </CardHeader>
-        {showExercises && (
-          <CardContent>
-            <ExercisePicker onSelect={handleExerciseSelect} />
-          </CardContent>
-        )}
-      </Card>
+      <section>
+        <h2 className="text-lg font-semibold mb-3">Practice</h2>
+        <ExercisePicker onSelect={handleExerciseSelect} />
+      </section>
 
       {module.vocabItems.length > 0 && (
         <section>

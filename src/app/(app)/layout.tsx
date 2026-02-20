@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/hooks/use-session";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/modules", label: "Modules" },
-  { href: "/vocab", label: "Vocab" },
-  { href: "/speak", label: "Speak" },
-  { href: "/progress", label: "Progress" },
-  { href: "/classroom", label: "Classroom" },
+  { href: "/dashboard", label: "Home", mobileLabel: "Home" },
+  { href: "/modules", label: "Modules", mobileLabel: "Study" },
+  { href: "/vocab", label: "Vocabulary", mobileLabel: "Vocab" },
+  { href: "/speak", label: "Speaking", mobileLabel: "Speak" },
+  { href: "/progress", label: "Progress", mobileLabel: "Stats" },
+  { href: "/classroom", label: "Classroom", mobileLabel: "Import" },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -42,20 +42,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Mobile bottom nav */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background sm:hidden">
-        <div className="flex justify-around py-2">
+      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 backdrop-blur-sm sm:hidden safe-area-pb">
+        <div className="flex justify-around py-2 pb-[env(safe-area-inset-bottom,0px)]">
           {navItems.slice(0, 5).map((item) => (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center px-2 py-1 text-xs",
+                "flex flex-col items-center px-2 py-1.5 text-xs min-w-[3rem] rounded-lg transition-colors",
                 pathname.startsWith(item.href)
                   ? "text-primary font-medium"
-                  : "text-muted-foreground",
+                  : "text-muted-foreground active:bg-muted",
               )}
             >
-              {item.label}
+              {item.mobileLabel}
             </Link>
           ))}
         </div>
